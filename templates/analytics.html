@@ -161,19 +161,19 @@
             <div class="flex flex-wrap gap-1.5 bg-zinc-100 dark:bg-zinc-950 p-1.5 rounded-2xl border border-zinc-200 dark:border-zinc-800">
                 <button type="button" onclick="switchStudioTab('studio-overview', this)"
                     class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold transition bg-sky-500 text-zinc-950 shadow-sm">
-                    1. Speed &amp; Trends
+1. Speed &amp; Trends
                 </button>
                 <button type="button" onclick="switchStudioTab('studio-traffic', this)"
                     class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold transition text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
-                    2. Traffic Mix
+2. Traffic Mix
                 </button>
                 <button type="button" onclick="switchStudioTab('studio-stats', this)"
                     class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold transition text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
-                    3. Statistical Lab
+3. Statistical Lab
                 </button>
                 <button type="button" onclick="switchStudioTab('studio-risk', this)"
                     class="studio-tab-btn px-3.5 py-2 rounded-xl text-xs font-bold transition text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white">
-                    4. Risk &amp; 3D Route
+4. Risk &amp; 3D Route
                 </button>
             </div>
         </div>
@@ -352,6 +352,32 @@
         "Truck", "Bus", "Pedestrian", "Animal", "Pothole", "High_Breaker"
     ];
 
+    // Block non-road COCO classes (train, airplane, boat, sports/indoor items, etc.)
+    const BLOCKED_NON_ROAD_CLASSES = new Set([
+        "train", "airplane", "aeroplane", "boat", "ship", "surfboard",
+        "skis", "snowboard", "kite", "skateboard", "frisbee", "sports ball",
+        "baseball bat", "baseball glove", "tennis racket", "bench", "bird",
+        "elephant", "bear", "zebra", "giraffe", "bed", "dining table", "toilet",
+        "tv", "laptop", "mouse", "remote", "keyboard", "cell phone", "microwave",
+        "oven", "toaster", "sink", "refrigerator", "book", "clock", "vase",
+        "scissors", "teddy bear", "hair drier", "toothbrush"
+    ]);
+
+    function isRoadRelevantClass(label) {
+        if (!label) return false;
+        return !BLOCKED_NON_ROAD_CLASSES.has(String(label).trim().toLowerCase());
+    }
+
+    function filterRoadClassesMap(rawMap) {
+        const clean = {};
+        Object.entries(rawMap || {}).forEach(([k, v]) => {
+            if (isRoadRelevantClass(k)) {
+                clean[k] = v;
+            }
+        });
+        return clean;
+    }
+
     const classColors = [
         "#38bdf8", "#f43f5e", "#34d399", "#fbbf24", "#a78bfa",
         "#fb7185", "#2dd4bf", "#f97316", "#60a5fa", "#e879f9"
@@ -483,25 +509,38 @@
     }
 
     function applyAiData(ai) {
-        aiFrames = ai.frames || [];
+        aiFrames = (ai.frames || []).map(f => ({
+            ...f,
+            objects: (f.objects || []).filter(o => isRoadRelevantClass(o.label))
+        }));
         studioState.ai = ai;
         document.getElementById("ai-scan-btn").innerText = "AI Scanned ✓";
         document.getElementById("ai-status").innerText = `${ai.model_used || "YOLO"} + ByteTrack • ${aiFrames.length} indexed frames`;
 
-        currentAllClasses = (ai.totals && ai.totals.all_classes) ? ai.totals.all_classes : {};
+        const rawAllClasses = (ai.totals && ai.totals.all_classes) ? ai.totals.all_classes : {};
+        currentAllClasses = filterRoadClassesMap(rawAllClasses);
         renderVisualDetectionBreakdown(currentAllClasses, {});
 
-        const avgObjs = ai.timeline_counts && ai.timeline_counts.length
-            ? (ai.timeline_counts.reduce((s, v) => s + v, 0) / ai.timeline_counts.length)
+        const filteredTimeline = aiFrames.length
+            ? aiFrames.map(f => (f.objects || []).length)
+            : (ai.timeline_counts || []);
+
+        const avgObjs = filteredTimeline.length
+            ? (filteredTimeline.reduce((s, v) => s + v, 0) / filteredTimeline.length)
             : 0;
         const congScore = Math.min(100, +(avgObjs * 12.5).toFixed(1));
         document.getElementById("kpi-congestion").innerText = congScore;
         document.getElementById("kpi-congestion-label").innerText = congScore < 25 ? "Free Flow" : (congScore < 60 ? "Moderate Traffic" : "Heavy Congestion");
 
-        const merged = [...baseEvents, ...(ai.ai_events || [])].sort((a, b) => a.sec - b.sec);
+        const filteredAiEvents = (ai.ai_events || []).filter(ev => {
+            const text = `${ev.type || ""} ${ev.detail || ""}`.toLowerCase();
+            return !["train", "airplane", "aeroplane", "boat", "ship"].some(w => text.includes(w));
+        });
+
+        const merged = [...baseEvents, ...filteredAiEvents].sort((a, b) => a.sec - b.sec);
         studioState.combinedEvents = merged;
 
-        analyticsChart.data.datasets[1].data = ai.timeline_counts || [];
+        analyticsChart.data.datasets[1].data = filteredTimeline;
         analyticsChart.update();
         renderEvents(merged);
         drawOverlayForCurrentTime();
@@ -550,7 +589,6 @@
         const pts = studioState.points;
         const secs = pts.map(p => `${p.sec}s`);
         const speeds = pts.map(p => p.speed);
-        // Synthetic Indian ARAI IDC reference envelope scaled to trip length
         const araiCurve = pts.map((_, i) => +(18 + 22 * Math.abs(Math.sin(i * 0.14)) + (i % 15 > 8 ? 12 : 0)).toFixed(1));
 
         if (mode === "hist") {
@@ -612,7 +650,7 @@
     // 3. Classes Breakdown (Bar / Donut)
     function renderStudioClasses(mode = "bar") {
         const t = getPlotlyTheme();
-        const entries = Object.entries(currentAllClasses).filter(([, c]) => c > 0);
+        const entries = Object.entries(currentAllClasses).filter(([k, c]) => isRoadRelevantClass(k) && c > 0);
         const labels = entries.length ? entries.map(([k]) => k) : ["4W_Car", "2W_Gear", "3W_Auto", "Pedestrian"];
         const values = entries.length ? entries.map(([, v]) => v) : [0, 0, 0, 0];
 
@@ -639,8 +677,8 @@
     // 4. Stack Plot (Traffic Density over Time)
     function renderStudioStack() {
         const t = getPlotlyTheme();
-        const counts = (studioState.ai && studioState.ai.timeline_counts && studioState.ai.timeline_counts.length)
-            ? studioState.ai.timeline_counts
+        const counts = aiFrames.length
+            ? aiFrames.map(f => (f.objects || []).length)
             : studioState.points.map(() => 0);
         const secs = counts.map((_, i) => `${i}s`);
 
@@ -667,7 +705,7 @@
         const speeds = pts.map(p => p.speed);
 
         if (mode === "scatter") {
-            const counts = (studioState.ai && studioState.ai.timeline_counts) ? studioState.ai.timeline_counts : speeds.map((_, i) => i % 5);
+            const counts = aiFrames.length ? aiFrames.map(f => (f.objects || []).length) : speeds.map((_, i) => i % 5);
             const len = Math.min(speeds.length, counts.length);
             Plotly.newPlot("plotly-dist", [{
                 x: counts.slice(0, len), y: speeds.slice(0, len), mode: "markers", type: "scatter",
@@ -716,8 +754,8 @@
         const t = getPlotlyTheme();
         const speeds = studioState.points.map(p => p.speed);
         const accels = studioState.analytics.accel || speeds.map(() => 0);
-        const objs = (studioState.ai && studioState.ai.timeline_counts && studioState.ai.timeline_counts.length)
-            ? studioState.ai.timeline_counts
+        const objs = aiFrames.length
+            ? aiFrames.map(f => (f.objects || []).length)
             : speeds.map(s => Math.max(0, Math.round(6 - s / 12)));
 
         const cSA = pearson(speeds, accels);
@@ -745,12 +783,12 @@
         const t = getPlotlyTheme();
 
         if (mode === "funnel") {
-            const totalFrames = (studioState.ai && studioState.ai.frames) ? studioState.ai.frames.length : (studioState.points.length || 60);
-            const activeFrames = (studioState.ai && studioState.ai.timeline_counts)
-                ? studioState.ai.timeline_counts.filter(c => c > 0).length
+            const totalFrames = aiFrames.length ? aiFrames.length : (studioState.points.length || 60);
+            const activeFrames = aiFrames.length
+                ? aiFrames.filter(f => (f.objects || []).length > 0).length
                 : Math.round(totalFrames * 0.78);
-            const denseFrames = (studioState.ai && studioState.ai.timeline_counts)
-                ? studioState.ai.timeline_counts.filter(c => c >= 3).length
+            const denseFrames = aiFrames.length
+                ? aiFrames.filter(f => (f.objects || []).length >= 3).length
                 : Math.round(totalFrames * 0.35);
             const alertFrames = studioState.combinedEvents.length || 3;
 
@@ -818,7 +856,7 @@
     // EXISTING VISUAL BREAKDOWN & VIDEO CANVAS OVERLAY
     // =========================================================================
     function renderVisualDetectionBreakdown(allClasses, liveFrameCounts) {
-        const entries = Object.entries(allClasses).filter(([, count]) => count > 0);
+        const entries = Object.entries(allClasses).filter(([k, count]) => isRoadRelevantClass(k) && count > 0);
         const totalEntities = entries.reduce((sum, [, count]) => sum + count, 0);
         document.getElementById("total-entities-count").innerText = totalEntities;
 
@@ -844,7 +882,7 @@
 
         const listEl = document.getElementById("active-detections-list");
         if (entries.length === 0) {
-            listEl.innerHTML = '<div class="text-center text-xs text-zinc-500 py-4">No objects crossed confidence threshold in this clip.</div>';
+            listEl.innerHTML = '<div class="text-center text-xs text-zinc-500 py-4">No road objects crossed confidence threshold in this clip.</div>';
         } else {
             const maxVal = Math.max(...entries.map(([, c]) => c), 1);
             listEl.innerHTML = entries.map(([label, count]) => {
@@ -931,7 +969,7 @@
             else if (aiFrames[i].t > curTime) break;
         }
 
-        const rawObjs = closest.objects || [];
+        const rawObjs = (closest.objects || []).filter(o => isRoadRelevantClass(o.label));
         const liveCounts = {};
         rawObjs.forEach(o => { liveCounts[o.label] = (liveCounts[o.label] || 0) + 1; });
 

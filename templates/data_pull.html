@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+{% block title %}Sample Data Request / Data Pull - TripView{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-6 py-10 space-y-8">
+
+    {% if error_msg %}
+        <div class="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-semibold">
+            {{ error_msg }}
+        </div>
+    {% endif %}
+
+    {% if submitted_req %}
+        <div class="p-5 rounded-3xl bg-emerald-500/10 border border-emerald-500/25 text-xs space-y-1">
+            <div class="font-extrabold text-emerald-500 text-sm">Bulk Request Logged: {{ submitted_req.id }}</div>
+            <div>Dataset: <strong>{{ submitted_req.dataset_type|upper }}</strong> | Mode: <strong>{{ submitted_req.terms_summary }}</strong></div>
+            <div>Quantity: <strong>{{ submitted_req.quantity }}</strong> ({{ submitted_req.unit_type.replace('_', ' ') }})</div>
+        </div>
+    {% endif %}
+
+    <!-- 1. BULK ACCESS & TOKEN REFILL -->
+    <form method="POST" action="{{ url_for('data_pull') }}" class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-7 shadow-sm space-y-5">
+        <div class="border-b border-zinc-200 dark:border-zinc-800 pb-4">
+            <span class="text-[11px] font-mono font-bold uppercase tracking-widest text-sky-500">Bulk Access &amp; Token Refill</span>
+            <h2 class="text-lg font-extrabold text-zinc-900 dark:text-white">Request Multi-Trip Dataset (Collaboration or Paid)</h2>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-semibold mb-1">Full Name</label>
+                <input type="text" name="requester_name" required placeholder="Your Name"
+                    class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold mb-1">Email Address</label>
+                <input type="email" name="email" required placeholder="you@institution.edu"
+                    class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700">
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+                <label class="block text-xs font-semibold mb-1">Organization / College / Lab</label>
+                <input type="text" name="organization" required placeholder="Institution or Company Name"
+                    class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700">
+            </div>
+            <div>
+                <label class="block text-xs font-semibold mb-1">Requester Category</label>
+                <select id="requesterTypeSelect" name="requester_type" onchange="syncAccessCondition()"
+                    class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700">
+                    <option value="Student">Student</option>
+                    <option value="Researcher">Researcher</option>
+                    <option value="Organization / Enterprise">Organization / Enterprise</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-4">
+            <div>
+                <label class="block text-xs font-semibold mb-1">Dataset Type</label>
+                <select name="dataset_type" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700">
+                    <option value="raw">Raw Data (Video + NMEA)</option>
+                    <option value="analyzed">Already Analyzed Data</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold mb-1">Access Condition</label>
+                <select id="accessModeSelect" name="access_mode"
+                    class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700">
+                    <option id="collabOption" value="collaboration">Collaboration (Team + Dept Credit)</option>
+                    <option id="paidOption" value="paid">Paid Basis</option>
+                </select>
+                <p id="accessModeHint" class="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                    Students &amp; Researchers can apply under Collaboration.
+                </p>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold mb-1">Billing / Unit Basis</label>
+                <select name="unit_type" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700">
+                    <option value="per_trip">Per Trip</option>
+                    <option value="per_video">Per Video</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-xs font-semibold mb-1">Count / Quantity (Max {{ trips|length }})</label>
+                <input type="number" name="quantity" min="1" max="{{ trips|length }}" value="5" required
+                    class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700">
+            </div>
+        </div>
+
+        <div>
+            <label class="block text-xs font-semibold mb-1">Use Case &amp; Conditions Note</label>
+            <textarea name="purpose" rows="3" required placeholder="Mention research goal, collaboration acknowledgement for Priyanshu & Rahul (School of Computer Science & Engineering), or paid dataset requirements..."
+                class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700"></textarea>
+        </div>
+
+        <button type="submit"
+            class="w-full py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-extrabold text-sm transition shadow">
+            Submit Sample Data Request &rarr;
+        </button>
+    </form>
+
+    <!-- 2. INSTANT DOWNLOAD • TOKEN REDEEM -->
+    <form method="POST" action="{{ url_for('data_pull_redeem') }}" class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-7 shadow-sm space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-4">
+            <div>
+                <span class="text-[11px] font-mono font-bold uppercase tracking-widest text-amber-500">Instant Download &bull; Token Redeem</span>
+                <h2 class="text-lg font-extrabold text-zinc-900 dark:text-white">Download Video + NMEA Bundle Using Free Coins</h2>
+            </div>
+            <span class="text-xs font-mono text-zinc-500">{{ trips|length }} Trips Available</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold mb-1">Select Trip ID (Auto-Synced Video + NMEA)</label>
+                <select name="trip_id" required class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700">
+                    {% for trip in trips %}
+                        <option value="{{ trip.id }}">
+                            {{ trip.id }} {% if trip.has_video %}[MP4]{% endif %} {% if trip.has_nmea %}[NMEA]{% endif %} {% if trip.has_csv %}[CSV]{% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+
+            <div>
+                <label class="block text-xs font-semibold mb-1">Bundle Type</label>
+                <select id="redeemBundleType" name="bundle_type" onchange="updateTokenCost()" class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-zinc-50 dark:bg-zinc-950 border border-zinc-300 dark:border-zinc-700">
+                    <option value="raw">Raw (Video + NMEA) — 5 Coins</option>
+                    <option value="analyzed">Analyzed (Video + NMEA + CSV) — 10 Coins</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-2">
+            <div class="text-xs text-zinc-600 dark:text-zinc-400">
+                Cost: <strong id="selectedCoinCost" class="text-amber-500">5 Coins</strong> &bull;
+                Includes <code>README_CITATION.txt</code> ({{ project_team }})
+            </div>
+
+            {% if token_balance >= 5 %}
+                <button type="submit"
+                    class="px-6 py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-zinc-950 font-extrabold text-sm transition shadow">
+                    Redeem Coins &amp; Download ZIP &darr;
+                </button>
+            {% else %}
+                <button type="button" disabled
+                    class="px-6 py-3 rounded-xl bg-zinc-300 dark:bg-zinc-800 text-zinc-500 font-bold text-sm cursor-not-allowed">
+                    0 Coins Left — Use Bulk Access Form Above
+                </button>
+            {% endif %}
+        </div>
+    </form>
+
+    <!-- 3. DATA PULL & SAMPLE REQUEST (OVERVIEW + WALLET + TERMS) -->
+    <div class="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-3xl p-7 shadow-sm space-y-5">
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div class="space-y-2">
+                <span class="text-[11px] font-mono font-bold uppercase tracking-widest text-purple-500">Data Pull &amp; Sample Request</span>
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-zinc-900 dark:text-white">Request or Pull TripView Dataset</h1>
+                <p class="text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed max-w-2xl">
+                    Access synced dashcam videos, raw GPS <code>.nmea</code> logs, and analyzed telemetry/event CSVs across all <strong>{{ trips|length }} indexed trips</strong>.
+                </p>
+            </div>
+
+            <!-- Token Coin Balance Badge -->
+            <div class="shrink-0 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-right space-y-1">
+                <div class="text-[10px] font-mono font-bold uppercase tracking-wider text-amber-500">Free Sample Wallet</div>
+                <div class="text-2xl font-extrabold text-zinc-900 dark:text-white">
+                    <span id="tokenBalanceDisplay">{{ token_balance }}</span> <span class="text-sm font-semibold text-amber-500">/ 10 Coins</span>
+                </div>
+                <div class="text-[11px] text-zinc-500 dark:text-zinc-400">Raw = 5 Coins &bull; Analyzed = 10 Coins</div>
+            </div>
+        </div>
+
+        <!-- Two Access Modes Info -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 text-xs">
+            <div class="p-4 rounded-2xl bg-emerald-500/5 border border-emerald-500/20 space-y-1">
+                <div class="font-bold text-emerald-500">1. Research / Academic Collaboration</div>
+                <p class="text-zinc-600 dark:text-zinc-300">
+                    For students and researchers: start with <strong>10 Free Coins</strong>, and for bulk datasets credit <strong>{{ project_team }}</strong> and <strong>{{ dept_name }}</strong> in your paper or report.
+                </p>
+            </div>
+            <div class="p-4 rounded-2xl bg-sky-500/5 border border-sky-500/20 space-y-1">
+                <div class="font-bold text-sky-500">2. Paid Basis (Per Trip / Per Video)</div>
+                <p class="text-zinc-600 dark:text-zinc-300">
+                    Raw: <strong>₹{{ prices.raw_trip }}/trip</strong> or <strong>₹{{ prices.raw_video }}/video</strong> &nbsp;|&nbsp;
+                    Analyzed: <strong>₹{{ prices.analyzed_trip }}/trip</strong> or <strong>₹{{ prices.analyzed_video }}/video</strong>.
+                </p>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+function updateTokenCost() {
+    const type = document.getElementById('redeemBundleType').value;
+    document.getElementById('selectedCoinCost').textContent = (type === 'analyzed') ? '10 Coins' : '5 Coins';
+}
+
+function syncAccessCondition() {
+    const reqType = document.getElementById('requesterTypeSelect').value;
+    const accessSelect = document.getElementById('accessModeSelect');
+    const collabOpt = document.getElementById('collabOption');
+    const paidOpt = document.getElementById('paidOption');
+    const hint = document.getElementById('accessModeHint');
+
+    if (reqType === 'Organization / Enterprise') {
+        collabOpt.disabled = true;
+        collabOpt.hidden = true;
+        paidOpt.disabled = false;
+        paidOpt.hidden = false;
+        accessSelect.value = 'paid';
+        hint.textContent = 'Organization / Enterprise requests are available on a Paid Basis.';
+    } else {
+        collabOpt.disabled = false;
+        collabOpt.hidden = false;
+        paidOpt.disabled = false;
+        paidOpt.hidden = false;
+        if (accessSelect.value === 'paid' && reqType !== 'Organization / Enterprise') {
+            accessSelect.value = 'collaboration';
+        }
+        hint.textContent = 'Collaboration option is available for Student & Researcher.';
+    }
+}
+
+document.addEventListener('DOMContentLoaded', syncAccessCondition);
+</script>
+{% endblock %}

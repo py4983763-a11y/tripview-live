@@ -1,0 +1,44 @@
+[
+  {
+    "id": "REQ-20261202-121518",
+    "requester_name": "Priyanshu",
+    "email": "p14346741@gmail.com",
+    "organization": "pillai college",
+    "requester_type": "Student",
+    "dataset_type": "raw",
+    "access_mode": "collaboration",
+    "unit_type": "per_trip",
+    "quantity": 1,
+    "purpose": "idfc",
+    "terms_summary": "Academic Collaboration (Priyanshu & Rahul & School of Computer Science & Engineering Credit)",
+    "created_at": "2026-12-02T12:15:18.512630"
+  },
+  {
+    "id": "REQ-20261202-121529",
+    "requester_name": "Priyanshu",
+    "email": "p14346741@gmail.com",
+    "organization": "pillai college",
+    "requester_type": "Student",
+    "dataset_type": "raw",
+    "access_mode": "collaboration",
+    "unit_type": "per_trip",
+    "quantity": 1,
+    "purpose": "idfc",
+    "terms_summary": "Academic Collaboration (Priyanshu & Rahul & School of Computer Science & Engineering Credit)",
+    "created_at": "2026-12-02T12:15:29.945967"
+  },
+  {
+    "id": "REQ-20261202-121533",
+    "requester_name": "Priyanshu",
+    "email": "p14346741@gmail.com",
+    "organization": "pillai college",
+    "requester_type": "Student",
+    "dataset_type": "raw",
+    "access_mode": "collaboration",
+    "unit_type": "per_trip",
+    "quantity": 1,
+    "purpose": "idfc",
+    "terms_summary": "Academic Collaboration (Priyanshu & Rahul & School of Computer Science & Engineering Credit)",
+    "created_at": "2026-12-02T12:15:33.406327"
+  }
+]
